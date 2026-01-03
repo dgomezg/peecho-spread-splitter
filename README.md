@@ -66,6 +66,39 @@ python3 split_spreads_to_peecho_pdf.py \
 
 This will also generate exported_pages/page_001.jpg, page_002.jpg, etc., so you can quickly verify ordering before upload.
 
+## How to use it
+
+### Normal (production)
+
+```bash
+python3 script/split_spreads_to_peecho_pdf.py \
+  --input ./input \
+  --output ./output/peecho_magazine.pdf \
+  --dpi 300
+```
+
+### Preview with safe margins (10mm)
+
+```bash
+python3 script/split_spreads_to_peecho_pdf.py \
+  --input ./input \
+  --output ./output/peecho_magazine_PREVIEW.pdf \
+  --dpi 300 \
+  --preview-safe-margins
+```
+
+### Preview with a different margin (example 12mm)
+
+```bash
+python3 script/split_spreads_to_peecho_pdf.py \
+  --input ./input \
+  --output ./output/peecho_magazine_PREVIEW.pdf \
+  --dpi 300 \
+  --preview-safe-margins
+```
+
+
+
 ## Notes about Peecho compliance (what the script does and doesn’t do)
 
 
