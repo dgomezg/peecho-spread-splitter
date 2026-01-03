@@ -143,6 +143,34 @@ def resize_to_height(img: Image.Image, target_h_px: int, no_upscale: bool) -> Im
     new_w = int(round(w * (target_h_px / h)))
     return img.resize((new_w, target_h_px), resample=Image.LANCZOS)
 
+
+def resize_and_crop_cover(
+    img: Image.Image,
+    target_w_px: int,
+    target_h_px: int
+) -> Image.Image:
+    """
+    Resize image proportionally so it covers the target size,
+    then crop excess from outer borders (center crop).
+    """
+    src_w, src_h = img.size
+
+    scale = max(target_w_px / src_w, target_h_px / src_h)
+
+    new_w = int(round(src_w * scale))
+    new_h = int(round(src_h * scale))
+
+    img = img.resize((new_w, new_h), resample=Image.LANCZOS)
+
+    # Crop center
+    left = max(0, (new_w - target_w_px) // 2)
+    top = max(0, (new_h - target_h_px) // 2)
+
+    right = left + target_w_px
+    bottom = top + target_h_px
+
+    return img.crop((left, top, right, bottom))
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True, help="Folder containing spread image files (landscape).")
@@ -179,6 +207,12 @@ def main() -> int:
         help="If set, resample each page so its physical height equals this value (in mm).",
     )
     ap.add_argument(
+        "--target-width-mm",
+        type=float,
+        default=None,
+        help="Target page width in mm (single page). Used together with --target-height-mm.",
+    )
+    ap.add_argument(
         "--no-upscale",
         action="store_true",
         help="If set with --target-height-mm, never upscale (only downscale).",
@@ -188,6 +222,14 @@ def main() -> int:
                     help="JPEG quality when embedding pages in PDF. Default: 90.")
 
     args = ap.parse_args()
+
+    if args.target_height_mm and not args.target_width_mm:
+        print("[ERROR] --target-height-mm requires --target-width-mm", file=sys.stderr)
+        return 2
+
+    if args.target_width_mm and not args.target_height_mm:
+        print("[ERROR] --target-width-mm requires --target-height-mm", file=sys.stderr)
+        return 2
 
     input_dir = Path(args.input)
     output_pdf = Path(args.output)
@@ -275,7 +317,14 @@ def main() -> int:
         im = im.convert("RGB")
         dpi = read_dpi(im, args.dpi)
 
+        # Optional: resize & crop spread to target size
+        if args.target_height_mm and args.target_width_mm:
+            target_h_px = mm_to_px(args.target_height_mm, dpi)
+            target_w_px = mm_to_px(args.target_width_mm, dpi) * 2
+            im = resize_and_crop_cover(im, target_w_px, target_h_px)
+
         left, right = split_spread(im)
+
         # Write cover first (right)
         write_page(right, dpi, f"COVER (R) from {spread_files[0].name}")
 
@@ -289,6 +338,12 @@ def main() -> int:
             im.load()
             im = im.convert("RGB")
             dpi = read_dpi(im, args.dpi)
+            # Optional: resize & crop spread to target size
+            if args.target_height_mm and args.target_width_mm:
+                target_h_px = mm_to_px(args.target_height_mm, dpi)
+                target_w_px = mm_to_px(args.target_width_mm, dpi) * 2
+                im = resize_and_crop_cover(im, target_w_px, target_h_px)
+
             left, right = split_spread(im)
 
             write_page(left, dpi, f"L from {f.name}")
