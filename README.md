@@ -104,6 +104,29 @@ python3 script/split_spreads_to_peecho_pdf.py \
   --page-number-start 1
 ```
 
+### Resizing to target height by page
+
+To adapt the page height to a specific one, you can use `--target-height-mm` and optionally `--no-upscale` arguments.
+
+Example: Make every page exactly 282mm tall (A4 height), at 300 DPI
+
+```bash
+python3 script/split_spreads_to_peecho_pdf.py \
+  --input ./input \
+  --output ./output/peecho_magazine_PREVIEW.pdf \
+  --dpi 300 \
+  --target-height-mm 282 \
+  --preview-safe-margins \
+  --page-numbers \
+  --page-number-to -2
+```
+
+If you only want to downscale, not upscale, you can use 
+
+```bash
+... --target-height-mm 297 --no-upscale
+```
+
 ### Preview with safe margins (10mm)
 
 ```bash

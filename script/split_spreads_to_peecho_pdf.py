@@ -120,6 +120,28 @@ def resolve_page_number_to(page_number_to: int, total_pages: int) -> int:
 
     return max(1, min(resolved, total_pages))
 
+def mm_to_px(mm: float, dpi: int) -> int:
+    # inches = mm / 25.4 ; pixels = inches * dpi
+    return int(round((mm / 25.4) * dpi))
+
+
+def resize_to_height(img: Image.Image, target_h_px: int, no_upscale: bool) -> Image.Image:
+    """
+    Resize keeping aspect ratio so the image height becomes target_h_px.
+    Uses high-quality resampling.
+    """
+    w, h = img.size
+    if target_h_px <= 0:
+        return img
+
+    if no_upscale and target_h_px > h:
+        return img  # keep original, don't upscale
+
+    if target_h_px == h:
+        return img
+
+    new_w = int(round(w * (target_h_px / h)))
+    return img.resize((new_w, target_h_px), resample=Image.LANCZOS)
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -149,6 +171,18 @@ def main() -> int:
                     help="Font size for page numbers.")
     ap.add_argument("--page-number-margin-mm", type=float, default=12.0,
                     help="Distance from the outer/bottom edges in mm.")
+
+    ap.add_argument(
+        "--target-height-mm",
+        type=float,
+        default=None,
+        help="If set, resample each page so its physical height equals this value (in mm).",
+    )
+    ap.add_argument(
+        "--no-upscale",
+        action="store_true",
+        help="If set with --target-height-mm, never upscale (only downscale).",
+    )
 
     ap.add_argument("--jpeg-quality", type=int, default=90,
                     help="JPEG quality when embedding pages in PDF. Default: 90.")
@@ -192,6 +226,11 @@ def main() -> int:
         nonlocal c, page_counter
         page_counter += 1
 
+        # Optional: resample to a specific physical height in mm
+        if args.target_height_mm is not None:
+            target_h_px = mm_to_px(args.target_height_mm, dpi)
+            pil_img = resize_to_height(pil_img, target_h_px, args.no_upscale)
+    
         w_pt = px_to_pt(pil_img.size[0], dpi)
         h_pt = px_to_pt(pil_img.size[1], dpi)
 
