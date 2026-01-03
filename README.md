@@ -50,11 +50,37 @@ The generated PDF will appear in:
 sample_output/magazine.pdf
 ```
 
-## Notes
+## How to run it
 
-- Sample images are **synthetic** and generated only for demonstration.
-- No real photos are included.
-- You can safely upload this repository publicly.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install pillow reportlab
+
+python3 split_spreads_to_peecho_pdf.py \
+  --input ./spreads \
+  --output ./out/magazine.pdf \
+  --dpi 300 \
+  --export-pages
+```
+
+This will also generate exported_pages/page_001.jpg, page_002.jpg, etc., so you can quickly verify ordering before upload.
+
+## Notes about Peecho compliance (what the script does and doesn’t do)
+
+
+What it does:
+
+- 	Produces one single PDF with cover + content + back cover as single pages.  ￼
+- 	Keeps pages in portrait by splitting spreads.
+- 	Keeps RGB pixels (converts if necessary).  ￼
+- 	Uses 300 DPI by default (or image DPI if embedded).  ￼
+- 	Warns if page count ends up odd (Peecho wants even pages).  ￼
+- 	Does not add bleed/crop marks.  ￼
+
+What it can’t automatically guarantee (because it’s design-dependent):
+-	That you respected the minimum 10mm margin inside your artwork.  ￼
+(The script won’t modify your composition — it assumes your PSDs are already correctly designed.)
 
 ## License
 
