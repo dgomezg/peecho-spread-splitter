@@ -106,6 +106,34 @@ python3 script/split_spreads_to_peecho_pdf.py \
 
 ### Resizing to target page dimensions (cover resize)
 
+#### Reszing to standard page dimensions
+
+##### A4 portrait pages
+
+```bash
+python3 script/split_spreads_to_peecho_pdf.py \
+  --input ./input \
+  --output ./output/peecho_magazine.pdf \
+  --dpi 300 \
+  --size A4 --orientation portrait
+```
+
+##### US Letter landscape pages
+
+```bash
+... --size Letter --orientation landscape
+```
+
+##### A5 landscape pages
+
+```bash
+... --size A5 --orientation landscape
+```
+
+
+
+#### Resizing to specific dimensions
+
 To adapt the page height to a specific one, you can use `--target-height-mm`  and `--target-width-mm`.
 
 Example: Make every page exactly 297mmx210mm (A4 size), at 300 DPI
@@ -121,6 +149,8 @@ python3 script/split_spreads_to_peecho_pdf.py \
   --page-numbers \
   --page-number-to -2
 ```
+
+
 
 If you only want to downscale, not upscale, you can use 
 

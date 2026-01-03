@@ -171,6 +171,23 @@ def resize_and_crop_cover(
 
     return img.crop((left, top, right, bottom))
 
+STANDARD_SIZES_MM = {
+    # stored as (width_mm, height_mm) for PORTRAIT
+    "A5": (148.0, 210.0),
+    "A4": (210.0, 297.0),
+    "Letter": (216.0, 280.0),  # per peecho size specifications table (note: US Letter is commonly 215.9 x 279.4)
+}
+
+
+def resolve_target_mm_from_size(size: str, orientation: str) -> tuple[float, float]:
+    """
+    Returns (target_width_mm, target_height_mm) for a SINGLE page.
+    """
+    w, h = STANDARD_SIZES_MM[size]
+    if orientation.lower() == "landscape":
+        return (h, w)
+    return (w, h)
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True, help="Folder containing spread image files (landscape).")
@@ -200,37 +217,38 @@ def main() -> int:
     ap.add_argument("--page-number-margin-mm", type=float, default=12.0,
                     help="Distance from the outer/bottom edges in mm.")
 
-    ap.add_argument(
-        "--target-height-mm",
-        type=float,
-        default=None,
-        help="If set, resample each page so its physical height equals this value (in mm).",
-    )
-    ap.add_argument(
-        "--target-width-mm",
-        type=float,
-        default=None,
-        help="Target page width in mm (single page). Used together with --target-height-mm.",
-    )
+    ap.add_argument("--target-height-mm", type=float, default=None,
+                    help="Target SINGLE-page height in mm. Used together with --target-width-mm.")
+    ap.add_argument("--target-width-mm", type=float, default=None,
+                    help="Target SINGLE-page width in mm. Used together with --target-height-mm.")
     ap.add_argument(
         "--no-upscale",
         action="store_true",
         help="If set with --target-height-mm, never upscale (only downscale).",
     )
 
+    ap.add_argument("--size", choices=["A5", "A4", "Letter"], default=None,
+                    help="Predefined page size. If set, it defines --target-width-mm/--target-height-mm.")
+    ap.add_argument("--orientation", choices=["portrait", "landscape"], default="portrait",
+                    help="Orientation for --size. Default: portrait.")    
+
     ap.add_argument("--jpeg-quality", type=int, default=90,
                     help="JPEG quality when embedding pages in PDF. Default: 90.")
 
     args = ap.parse_args()
 
-    if args.target_height_mm and not args.target_width_mm:
-        print("[ERROR] --target-height-mm requires --target-width-mm", file=sys.stderr)
-        return 2
+    # If --size is provided, set target width/height automatically (single page dims)
+    if args.size:
+        tw, th = resolve_target_mm_from_size(args.size, args.orientation)
+        args.target_width_mm = tw
+        args.target_height_mm = th
 
-    if args.target_width_mm and not args.target_height_mm:
-        print("[ERROR] --target-width-mm requires --target-height-mm", file=sys.stderr)
+    # Validate that width/height are both provided or neither
+    if (args.target_height_mm is None) ^ (args.target_width_mm is None):
+        print("[ERROR] You must specify BOTH --target-height-mm and --target-width-mm (or use --size).",
+            file=sys.stderr)
         return 2
-
+    
     input_dir = Path(args.input)
     output_pdf = Path(args.output)
 
