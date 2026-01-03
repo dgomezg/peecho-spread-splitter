@@ -67,6 +67,39 @@ def draw_safe_margin(c: canvas.Canvas, w_pt: float, h_pt: float, margin_mm: floa
     c.rect(margin_pt, margin_pt, w_pt - 2 * margin_pt, h_pt - 2 * margin_pt, stroke=1, fill=0)
     c.restoreState()
 
+def draw_page_number(c: canvas.Canvas,
+                     pdf_page_index: int,
+                     printed_number: int,
+                     w_pt: float,
+                     h_pt: float,
+                     font_size: float,
+                     margin_mm: float):
+    """
+    Draw number in bottom outer corner.
+    - Odd PDF pages: right page -> bottom-right
+    - Even PDF pages: left page -> bottom-left
+    """
+    margin_pt = mm_to_pt(margin_mm)
+
+    c.saveState()
+    c.setFillColor(colors.black)
+    c.setFont("Helvetica", font_size)
+
+    y = margin_pt  # distance from bottom
+
+    text = str(printed_number)
+
+    if pdf_page_index % 2 == 0:
+        # left page -> bottom-left
+        x = margin_pt
+        c.drawString(x, y, text)
+    else:
+        # right page -> bottom-right
+        x = w_pt - margin_pt
+        c.drawRightString(x, y, text)
+
+    c.restoreState()
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -81,6 +114,19 @@ def main() -> int:
                     help="Draw dashed safe margin rectangle on each page.")
     ap.add_argument("--safe-margin-mm", type=float, default=10.0,
                     help="Safe margin in mm for preview mode. Default: 10.")
+
+    ap.add_argument("--page-numbers", action="store_true",
+                    help="Draw page numbers on selected pages in the bottom outer corner.")
+    ap.add_argument("--page-number-from", type=int, default=3,
+                    help="First PDF page index (1-based) that will receive a printed page number.")
+    ap.add_argument("--page-number-to", type=int, default=10**9,
+                    help="Last PDF page index (1-based, inclusive) that will receive a printed page number.")
+    ap.add_argument("--page-number-start", type=int, default=1,
+                    help="Printed number to use for --page-number-from.")
+    ap.add_argument("--page-number-font-size", type=float, default=10.0,
+                    help="Font size for page numbers.")
+    ap.add_argument("--page-number-margin-mm", type=float, default=12.0,
+                    help="Distance from the outer/bottom edges in mm.")
 
     ap.add_argument("--jpeg-quality", type=int, default=90,
                     help="JPEG quality when embedding pages in PDF. Default: 90.")
@@ -134,6 +180,19 @@ def main() -> int:
         # Optional preview overlay
         if args.preview_safe_margins:
             draw_safe_margin(c, w_pt, h_pt, args.safe_margin_mm)
+
+        # Optional page numbers
+        if args.page_numbers and (args.page_number_from <= page_counter <= args.page_number_to):
+            printed = args.page_number_start + (page_counter - args.page_number_from)
+            draw_page_number(
+                c=c,
+                pdf_page_index=page_counter,
+                printed_number=printed,
+                w_pt=w_pt,
+                h_pt=h_pt,
+                font_size=args.page_number_font_size,
+                margin_mm=args.page_number_margin_mm,
+            )
 
         c.showPage()
 
