@@ -77,6 +77,33 @@ python3 script/split_spreads_to_peecho_pdf.py \
   --dpi 300
 ```
 
+### Adding page numbers
+
+#### Default case
+
+Default case: skip cover + inside cover, start numbering at first “real” content page.
+
+```bash
+python3 script/split_spreads_to_peecho_pdf.py \
+  --input ./input \
+  --output ./output/peecho_magazine.pdf \
+  --dpi 300 \
+  --page-numbers 
+```
+
+this is equivalent to:
+
+```bash
+python3 script/split_spreads_to_peecho_pdf.py \
+  --input ./input \
+  --output ./output/peecho_magazine.pdf \
+  --dpi 300 \
+  --page-numbers \
+  --page-number-from 3 \
+  --page-number-to -2 \
+  --page-number-start 1
+```
+
 ### Preview with safe margins (10mm)
 
 ```bash

@@ -100,6 +100,26 @@ def draw_page_number(c: canvas.Canvas,
 
     c.restoreState()
 
+def resolve_page_number_to(page_number_to: int, total_pages: int) -> int:
+    """
+    Resolve --page-number-to:
+      >0  : absolute PDF page index (1-based)
+       0  : last page
+      <0  : count from end (0=last, -1=last-1, ...)
+    Returns an absolute page index clamped to [1, total_pages].
+    """
+    if total_pages < 1:
+        return 1
+
+    if page_number_to > 0:
+        resolved = page_number_to
+    elif page_number_to == 0:
+        resolved = total_pages
+    else:
+        resolved = total_pages + page_number_to  # -1 => total_pages-1
+
+    return max(1, min(resolved, total_pages))
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -119,8 +139,10 @@ def main() -> int:
                     help="Draw page numbers on selected pages in the bottom outer corner.")
     ap.add_argument("--page-number-from", type=int, default=3,
                     help="First PDF page index (1-based) that will receive a printed page number.")
-    ap.add_argument("--page-number-to", type=int, default=10**9,
-                    help="Last PDF page index (1-based, inclusive) that will receive a printed page number.")
+    ap.add_argument("--page-number-to", type=int, default=-2,
+                    help=("Last PDF page index (1-based, inclusive) that will receive a printed page number. "
+                      "You can also pass 0 (meaning last page), or a negative value meaning "
+                      "'count from the end' (e.g. 0=last, -1=last-1). Default: 0."))
     ap.add_argument("--page-number-start", type=int, default=1,
                     help="Printed number to use for --page-number-from.")
     ap.add_argument("--page-number-font-size", type=float, default=10.0,
@@ -144,6 +166,11 @@ def main() -> int:
     if not spread_files:
         print(f"[ERROR] No input files found in {input_dir} for extensions {args.extensions}", file=sys.stderr)
         return 2
+
+    total_pages = 2 * len(spread_files)
+
+    resolved_page_number_from = max(1, args.page_number_from)
+    resolved_page_number_to = resolve_page_number_to(args.page_number_to, total_pages)
 
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
 
@@ -182,8 +209,8 @@ def main() -> int:
             draw_safe_margin(c, w_pt, h_pt, args.safe_margin_mm)
 
         # Optional page numbers
-        if args.page_numbers and (args.page_number_from <= page_counter <= args.page_number_to):
-            printed = args.page_number_start + (page_counter - args.page_number_from)
+        if args.page_numbers and (resolved_page_number_from <= page_counter <= resolved_page_number_to):
+            printed = args.page_number_start + (page_counter - resolved_page_number_from)
             draw_page_number(
                 c=c,
                 pdf_page_index=page_counter,
