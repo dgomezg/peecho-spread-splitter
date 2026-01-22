@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import time
 import io
 import sys
 from pathlib import Path
@@ -189,6 +190,8 @@ def resolve_target_mm_from_size(size: str, orientation: str) -> tuple[float, flo
     return (w, h)
 
 def main() -> int:
+    start_time = time.perf_counter()
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True, help="Folder containing spread image files (landscape).")
     ap.add_argument("--output", required=True, help="Output PDF file path.")
@@ -382,6 +385,10 @@ def main() -> int:
         print(f"[WARN] Odd number of pages ({page_counter}). Many magazine workflows require even pages.",
               file=sys.stderr)
 
+    elapsed = time.perf_counter() - start_time
+    minutes, seconds = divmod(elapsed, 60)
+
+    print(f"[INFO] Total execution time: {minutes:.0f}m {seconds:.2f}s")
     return 0
 
 
