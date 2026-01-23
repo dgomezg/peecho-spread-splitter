@@ -172,6 +172,51 @@ def resize_and_crop_cover(
 
     return img.crop((left, top, right, bottom))
 
+def crop_cover_back_spine_front(
+    cover_img: Image.Image,
+    page_w_px: int,
+    spine_w_px: int,
+) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """
+    cover_img must be exactly (2*page_w_px + spine_w_px, target_h_px)
+    Returns (back_cover, spine, front_cover)
+    """
+    w, h = cover_img.size
+    expected_w = 2 * page_w_px + spine_w_px
+    if w != expected_w:
+        raise ValueError(f"Cover image width {w}px != expected {expected_w}px after resizing/cropping.")
+
+    # Back cover = leftmost page_w
+    back = cover_img.crop((0, 0, page_w_px, h)).copy()
+
+    # Spine = centered strip
+    spine_left = page_w_px
+    spine_right = page_w_px + spine_w_px
+    spine = cover_img.crop((spine_left, 0, spine_right, h)).copy()
+
+    # Front cover = rightmost page_w
+    front_left = page_w_px + spine_w_px
+    front = cover_img.crop((front_left, 0, front_left + page_w_px, h)).copy()
+
+    return back, spine, front
+
+
+def write_single_image_pdf(pil_img: Image.Image, dpi: int, pdf_path: Path, jpeg_quality: int = 90) -> None:
+    """
+    Write a single-page PDF containing pil_img at 1:1 physical size based on dpi.
+    """
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+
+    w_pt = px_to_pt(pil_img.size[0], dpi)
+    h_pt = px_to_pt(pil_img.size[1], dpi)
+
+    c = canvas.Canvas(str(pdf_path), pagesize=(w_pt, h_pt))
+    ir = pil_to_imagereader_jpeg(pil_img, dpi=dpi, quality=jpeg_quality)
+    c.drawImage(ir, 0, 0, width=w_pt, height=h_pt, preserveAspectRatio=False)
+    c.showPage()
+    c.save()
+
+
 STANDARD_SIZES_MM = {
     # stored as (width_mm, height_mm) for PORTRAIT
     "A5": (148.0, 210.0),
@@ -238,7 +283,16 @@ def main() -> int:
     ap.add_argument("--jpeg-quality", type=int, default=90,
                     help="JPEG quality when embedding pages in PDF. Default: 90.")
 
+    ap.add_argument(
+        "--spine-from-cover-mm",
+        type=float,
+        default=None,
+        help=("Extract spine from the first (cover) spread and write a separate PDF. "
+            "Value is spine width in mm (e.g. 14.8). Requires --target-width-mm and --target-height-mm."),
+    )
+
     args = ap.parse_args()
+    
 
     # If --size is provided, set target width/height automatically (single page dims)
     if args.size:
@@ -251,6 +305,15 @@ def main() -> int:
         print("[ERROR] You must specify BOTH --target-height-mm and --target-width-mm (or use --size).",
             file=sys.stderr)
         return 2
+
+    if args.spine_from_cover_mm is not None:
+        if args.target_width_mm is None or args.target_height_mm is None:
+            print("[ERROR] --spine-from-cover-mm requires --target-width-mm and --target-height-mm (or --size).",
+                file=sys.stderr)
+            return 2
+        if args.spine_from_cover_mm <= 0:
+            print("[ERROR] --spine-from-cover-mm must be > 0.", file=sys.stderr)
+            return 2
     
     input_dir = Path(args.input)
     output_pdf = Path(args.output)
@@ -333,26 +396,51 @@ def main() -> int:
         print(f"[OK] Page {page_counter:03d}: {label}")
 
     # --- Process first spread: (L=back cover, R=cover) ---
+    # --- Process first spread (cover) ---
     with Image.open(spread_files[0]) as im:
         im.load()
         im = im.convert("RGB")
         dpi = read_dpi(im, args.dpi)
 
-        # Optional: resize & crop spread to target size
-        if args.target_height_mm and args.target_width_mm:
+        # If spine extraction enabled, treat cover as back+spine+front
+        if args.spine_from_cover_mm is not None:
+            page_w_px = mm_to_px(args.target_width_mm, dpi)
             target_h_px = mm_to_px(args.target_height_mm, dpi)
-            target_w_px = mm_to_px(args.target_width_mm, dpi) * 2
-            im = resize_and_crop_cover(im, target_w_px, target_h_px)
+            spine_w_px = mm_to_px(args.spine_from_cover_mm, dpi)
 
-        left, right = split_spread(im)
+            target_cover_w_px = 2 * page_w_px + spine_w_px
 
-        # Write cover first (right)
-        write_page(right, dpi, f"COVER (R) from {spread_files[0].name}")
+            # If cover already matches target pixel size (allow 1px tolerance), keep it
+            w0, h0 = im.size
+            if not (abs(w0 - target_cover_w_px) <= 1 and abs(h0 - target_h_px) <= 1):
+                im = resize_and_crop_cover(im, target_cover_w_px, target_h_px)
+            else:
+                # normalize to exact size if off by 1 px due to rounding
+                if (w0, h0) != (target_cover_w_px, target_h_px):
+                    im = im.crop((0, 0, min(w0, target_cover_w_px), min(h0, target_h_px))).copy()
+                    # If still not exact, fall back to resizing/cropping
+                    if im.size != (target_cover_w_px, target_h_px):
+                        im = resize_and_crop_cover(im, target_cover_w_px, target_h_px)
 
-        # Keep back cover for the end
-        backcover_img = left
-        backcover_dpi = dpi
+            back_img, spine_img, front_img = crop_cover_back_spine_front(im, page_w_px, spine_w_px)
 
+            # Write spine PDF next to main output
+            spine_pdf = output_pdf.with_name(output_pdf.stem + "-cover-spine.pdf")
+            write_single_image_pdf(spine_img, dpi, spine_pdf, jpeg_quality=args.jpeg_quality)
+            print(f"[OK] Spine PDF created at {spine_pdf}")
+
+            # Main PDF: cover first, back cover last
+            write_page(front_img, dpi, f"FRONT COVER from {spread_files[0].name}")
+            backcover_img = back_img
+            backcover_dpi = dpi
+
+        else:
+            # Old behavior: simple split into (back | front)
+            left, right = split_spread(im)
+            write_page(right, dpi, f"COVER (R) from {spread_files[0].name}")
+            backcover_img = left
+            backcover_dpi = dpi
+            
     # --- Process interior spreads ---
     for idx, f in enumerate(spread_files[1:], start=2):
         with Image.open(f) as im:
